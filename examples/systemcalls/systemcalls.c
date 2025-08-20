@@ -1,4 +1,11 @@
 #include "systemcalls.h"
+#include <stdio.h>         
+#include <unistd.h>     
+#include <sys/types.h>  
+#include <sys/wait.h>   
+#include <sys/stat.h>   
+#include <fcntl.h>
+#include <stdlib.h>
 
 /**
  * @param cmd the command to execute with system()
@@ -16,8 +23,17 @@ bool do_system(const char *cmd)
  *   and return a boolean true if the system() call completed with success
  *   or false() if it returned a failure
 */
-
-    return true;
+    int status = system(cmd);
+    if(status == -1){
+    	perror("error system");
+    	return false;
+    }else if(WIFEXITED(status)){
+    	return true;
+    	//return (WIFEXITED(status) == 0);
+    }else{
+    	return false;
+    }
+    //return true;
 }
 
 /**
@@ -58,7 +74,28 @@ bool do_exec(int count, ...)
  *   as second argument to the execv() command.
  *
 */
-
+    pid_t pid,w;
+    pid = fork();
+    switch(pid){
+    case -1:
+    	perror("Error fork");
+    	return false;
+    case 0:
+    	execv(command[0],command);
+    	_exit(1);
+    default:
+    	int status;
+    	w = waitpid(pid,&status,0);
+    	if(w == -1){
+    		perror("Error waitpid");
+    		return false;
+    	}
+    	if(WIFEXITED(status)){
+    		return (WEXITSTATUS(status) == 0);
+    	}else{
+    		return false;
+    	}
+    }
     va_end(args);
 
     return true;
@@ -92,8 +129,41 @@ bool do_exec_redirect(const char *outputfile, int count, ...)
  *   The rest of the behaviour is same as do_exec()
  *
 */
-
+    pid_t pid,w;
+    int fd = open(outputfile,O_CREAT|O_WRONLY|O_TRUNC,0644);
+    pid = fork();
+    switch(pid){
+    case -1:
+    	perror("Error fork");
+    	return false;
+    case 0:
+    	if(fd == -1){
+    		perror("Error open outputfile");
+    		_exit(1);
+    	}
+    	if(dup2(fd,1) < 0){
+    		perror("Error write to outputfile");
+    		close(fd);
+    		_exit(1);
+    	}
+    	execv(command[0],command);
+    	_exit(1);	
+    	
+    default:
+    	int status;
+    	w = waitpid(pid,&status,0);
+    	close(fd);
+    	if(w == -1){
+    		perror("Error waitpid");
+    		return false;
+    	}
+    	if(WIFEXITED(status)){
+    		return (WEXITSTATUS(status) == 0);
+    	}else{
+    		return false;
+    	}
+    }	
     va_end(args);
 
-    return true;
+    //return true;
 }
